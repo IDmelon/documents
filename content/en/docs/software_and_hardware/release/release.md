@@ -14,6 +14,23 @@ toc: true
 
 ---
 
+### IDmelon Panel 2.210.0
+
+November 10, 2026
+
+#### New Features & Improvements
+
+- PIN Support for fingerprint security keys has been added.
+- Loading time for the Security Keys page has been improved.
+- Multi-tenant support for API integrations has been added.
+- To improve IDmelon's support for on-prem AD environments, the following user attributes were added to ensure the right username is being used: `samAccountName`, `dnsDomain`, and `netbiosDomain`.
+
+#### Bug Fixes
+
+- Using self-service to activate a pending security key was not activating the pending record. Now, after activating via self-service, the pending record is changed to an activated security key.
+- All hardware security keys show "Device Verification" in the "User Verification" column.
+- Other small bug fixes and improvements to keep IDmelon running smoothly.
+
 ### IDmelon Panel 2.204.0
 
 October 27, 2026
