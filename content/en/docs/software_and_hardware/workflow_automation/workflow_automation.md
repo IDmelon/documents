@@ -104,9 +104,9 @@ The **Enable Java Access Bridge** option controls whether the picker can capture
 
 > **Note**: After changing this option, restart any running Java applications so their UI elements become capturable.
 
-##### Remote sessions
+##### Remote sessions list
 
-Lists the VDI sessions connected from this computer through the IDmelon VDI Bridge, and whether the Workflow Runner is installed in them. See [Remote sessions](#remote-sessions).
+The **Remote sessions** section lists the VDI sessions connected from this computer through the IDmelon VDI Bridge, and whether the Workflow Runner is installed in them. For how to work with them, see [Remote sessions](#remote-sessions).
 
 #### AI
 
@@ -1623,13 +1623,13 @@ The **Security key presence (card tap)**, **Transparent unlock**, and **Transpar
    accesskeycli workflow-automation -s -t automation-app --action execute --workflow-path "PATH_TO_WORKFLOW_FILE" --trigger-condition onTransparentLock
    ```
 
-   > To disable the automation, enter the following command in PowerShell:
+   > To disable the automation, enter the following command in PowerShell, for example for the **Security key presence (card tap)** trigger:
    >
    > ```bash
    > accesskeycli workflow-automation -r --trigger-condition onSecurityKeyPresence
    > ```
    >
-   > Use the trigger condition the workflow was set with, and add `-x NAME` to remove only the workflow set for that Windows user. Without `--trigger-condition`, every workflow set in Accesskey is removed, for all triggers and users.
+   > For the **Transparent unlock** or **Transparent lock** trigger, use `onTransparentUnlock` or `onTransparentLock` instead. Add `-x NAME` to remove only the workflow set for that Windows user. Without `--trigger-condition`, every workflow set in Accesskey is removed, for all triggers and users.
 
 > **Note**: Run these commands as an administrator. The Workflow Runner checks the workflow's signature against this computer's [signature policy](#workflow-signing). A refused workflow is not registered and does not run when its trigger fires; `accesskeycli` does not report this. The reason is logged in `C:\ProgramData\IDmelon\Workflow Automation\Logs\service_logs.log` and, at each refused run, in `runner_cli_logs.log`.
 

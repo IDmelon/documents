@@ -228,7 +228,7 @@ For a workflow set in Accesskey directly with `accesskeycli`, use:
 accesskeycli workflow-automation -r --trigger-condition onSecurityKeyPresence
 ```
 
-Add `-x NAME` to remove only the workflow set for that Windows user.
+For the **Transparent unlock** or **Transparent lock** trigger, use `onTransparentUnlock` or `onTransparentLock` instead. Add `-x NAME` to remove only the workflow set for that Windows user.
 
 > **Warning:** Without `--trigger-condition`, the command removes every workflow set in Accesskey, for all triggers and users.
 
