@@ -447,6 +447,14 @@ tr.trV2 {
   border-left:1px solid $gray-200;
 }
 
+// app.js pins the menu with position-fixed, which takes it out of the scrolling .docs-toc
+.right-side-links.position-fixed {
+  max-height: calc(100vh - 8rem);
+  overflow-y: auto;
+  padding-bottom: 2rem;
+  scrollbar-width: thin;
+}
+
 .right-side-links ul{
   padding-left:0px;
 }
