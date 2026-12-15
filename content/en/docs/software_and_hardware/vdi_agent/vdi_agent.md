@@ -3,7 +3,7 @@ title: "IDmelon Agent"
 description: "Deploying IDmelon Agent"
 lead: ""
 date: 2025-10-09T11:07:06+03:30
-lastmod: 2026-10-27T11:07:06+03:30
+lastmod: 2026-12-15T11:07:06+03:30
 draft: false
 images: []
 menu:
@@ -50,10 +50,13 @@ Open the app menu and select **Reader**:
 - **Card Type:**
   - **Default:** The badge ID is used to sign in. Use this for regular employee badges.
   - **FIDO:** The card itself signs in. Use this for NFC FIDO security keys, such as Crescendo cards, held on a PC/SC reader. The user enters the card's own PIN.
+- **Card Identifier:** Which badge value is used as the badge ID. Available only when **Card Type** is **Default** and keystroking is off.
+  - **CSN:** The card serial number. This is the default.
+  - **PACS:** The PACS data of an HID Seos card, read on an HID OMNIKEY PC/SC reader. Applies to PC/SC readers only; rfIDEAS readers and Accesskey send the badge ID as before.
 - **Keystroking Mode > Enabled:** Turn this on if your reader sends badge IDs as keyboard input. Not available when **Card Type** is **FIDO**.
 - **Keystroking Mode > Reverse Byte Order:** Turn this on if the badge ID is read in the wrong order. Available only when keystroking is on.
 
-Changing the card type restarts the app.
+Changing the card type or the card identifier restarts the app.
 
 ![Reader Menu](/images/vendor/vdi_agent/IDmelon_Agent/reader_menu.png)
 
@@ -215,9 +218,21 @@ This behavior is automatic and requires no configuration. It applies to Horizon 
 
 The IDmelon VDI Bridge is installed together with the agent on Windows, Linux, and IGEL OS. It carries badge taps from the endpoint into the Citrix or Horizon session, so applications running inside the virtual desktop can react to them.
 
+On Windows, **IDmelon VDI Bridge** is an optional component in the installer. It is selected by default; clear it to install the agent without the VDI Bridge. The uninstaller also removes the VDI Bridge, unless you clear it there.
+
+![VDI Bridge Option in the Windows Installer](/images/vendor/vdi_agent/IDmelon_Agent/installer_vdi_bridge_option.png)
+
 To receive taps, the virtual desktop must run the **IDmelon VDI Session** app, and IDmelon Card Reader Driver must be connected to it within the session. See [Deploy VDI Session](/docs/software_and_hardware/vdi_agent/deploy_vdi_session/).
 
 > **Note:** If the VDI Bridge is not installed or not reachable, the agent works as before. Sign-in and the second-tap disconnect are not affected.
+
+### Security Keys in the Virtual Desktop
+
+When **Card Type** is **FIDO**, users can also use their security key, such as a Crescendo card, inside the virtual desktop, for example to sign in to a website with a passkey.
+
+While the session is active, the user taps the card on the PC/SC reader and leaves it there. If the virtual desktop runs the IDmelon VDI Session app, the tap goes into the session instead of ending it. The card then answers the session's security key requests until it is removed from the reader, or after 2 minutes without a request.
+
+On Linux and IGEL OS, the agent passes the card to the session through the VDI Bridge. On Windows, IDmelon Accesskey does this.
 
 ### Citrix Policies
 
@@ -235,6 +250,8 @@ Badge taps reach the virtual desktop over a custom Citrix virtual channel named 
    ```
 
 3. Restart the virtual desktops. They read the allow list when they start.
+
+![Citrix Virtual Channel Allow List Policy](/images/vendor/vdi_agent/IDmelon_Agent/citrix_virtual_channel_allow_list.png)
 
 This is a one-time, site-wide change. Without it, the IDmelon VDI Session app cannot open the channel and badge taps do not reach the session.
 
@@ -268,6 +285,15 @@ Authentication > Authentication Profile > Managed Authentication Configuration >
 ```
 
 ![Enabling Tap-to-Login Mode](/images/vendor/vdi_agent/IDmelon_Agent/admin_panel.png)
+
+### Microsoft Entra ID Sign-In
+
+If your Citrix or Horizon sign-in sends users to Microsoft Entra ID, the agent completes the Microsoft sign-in with the user's passkey. No agent configuration is needed.
+
+Users need a passkey for their Microsoft account. See [Provision FIDO2 Passkeys for Microsoft](/docs/for_administrators/users_and_security_keys_management/manage_passkeys_and_credentials/provision_fido2_passkeys_for_microsoft/).
+
+- **Card Type Default:** The agent enters the badge user's account on the Microsoft sign-in page and signs in with the passkey.
+- **Card Type FIDO:** After the user enters the card's PIN, the agent reads the Microsoft account from the passkey on the card. If the card cannot provide the account, for example because it does not support credential management, the agent shows the Microsoft sign-in page for this sign-in, so the user can complete it. The next sign-in uses the **Progress Overlay View** setting again.
 
 ## Kiosk Mode
 
@@ -312,7 +338,7 @@ The settings are grouped as follows:
 - **Citrix Config:** **Citrix Url**, **Citrix StoreFront Path**, **Client Version**, and **Citrix End Session**.
 - **Omnissa Horizon Config:** **Omnissa Horizon Url** and **Omnissa Horizon Path**.
 - **Workspace:** **Workspace ID**, **API Key**, **Base URL**, and **Self-Service URL**.
-- **Reader:** **Keystroking Mode**, **Reverse Card Bytes**, and **Card Type**.
+- **Reader:** **Keystroking Mode**, **Reverse Card Bytes**, **Card Type**, and **Card Identifier**.
 - **VDI Bridge** (VDI Mode only):
   - **Shared Secret:** Must match the shared secret of the IDmelon VDI Session app in the virtual desktop. Badge taps and session events are encrypted and signed with it. If it is empty, they are sent unencrypted and unsigned. Use a hex string of at least 32 characters, for example the output of `python -c "import secrets; print(secrets.token_hex(32))"`, and set the same value as `sharedSecret` in the VDI Bridge config on Windows and Linux endpoints (`C:\ProgramData\IDmelon\VDI Bridge\config.json` or `~/.config/idmelon/vdibridge/config.json`) and in the IDmelon VDI Session config in the virtual desktop (`C:\ProgramData\IDmelon\VDI Session\config.json`).
   - **Accept Session Events:** Accept events that applications in the virtual desktop send to the device, such as the tap confirmation. On by default.
@@ -320,4 +346,6 @@ The settings are grouped as follows:
 
 ![VDI Bridge Settings on IGEL](/images/vendor/vdi_agent/IDmelon_Agent/igel_setup_vdi_bridge.png)
 
-The app menu on IGEL is read-only for settings. It shows the current mode, provider, Citrix End Session, keystroking, card type, and Progress Overlay View, and still allows users to disconnect, collect logs, or exit.
+**API Key** and **Shared Secret** are stored encrypted in the IGEL profile.
+
+The app menu on IGEL is read-only for settings. It shows the current mode, provider, Citrix End Session, keystroking, card type, card identifier, and Progress Overlay View, and still allows users to disconnect, collect logs, or exit.
