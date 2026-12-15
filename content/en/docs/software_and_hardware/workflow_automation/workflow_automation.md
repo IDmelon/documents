@@ -67,7 +67,7 @@ To import a previously saved workflow, click the `Import workflow` button and se
 
 ### Settings
 
-Click the **Settings** (gear) icon at the top right of the workflows list to configure the application. Settings has three tabs: **General**, **AI**, and **Security**. Settings are saved for your Windows account, except **Startup** and the Java **Enabled for all users** option, which apply to the whole computer.
+Settings are saved for your Windows account, except **Startup** and the Java **Enabled for all users** option, which apply to the whole computer.
 
 #### General
 
@@ -1710,22 +1710,61 @@ Every computer that runs your workflows with the **Require** policy must trust y
 
 - **Manually**: export your certificate (**Export for other computers (.cer)...**). On each computer, an administrator adds it with **Add a certificate (.cer)...**, or runs `automationcli signing trust --cert "FILE.cer"`.
 - **From the Register workflow window**: on the **Network computers** tab, open the **Signing certificate** section and click **Install on computers…**, then choose the computers. Click **Other certificate…** to install someone else's certificate. The same [prerequisites](#registering-on-network-computers) as for registering apply.
-- **With your deployment tools**: add the certificate to the `IDmelonWorkflowSigners` store of the local computer with a script, Group Policy preferences, or Intune.
+- **With your deployment tools**: add the certificate to the `IDmelonWorkflowSigners` store of the local computer with a script, Group Policy preferences, or Intune. See [Trusting a certificate with Group Policy](#trusting-a-certificate-with-group-policy).
 
 Only the public part of the certificate is installed; it cannot sign anything.
 
 ![Install a signing certificate on network computers](/images/vendor/workflow_automation/automation_app/install_signing_certificate.png)
 > **Figure:** Installing a signing certificate on network computers.
 
-### What happens when a workflow is refused
+#### Trusting a certificate with Group Policy
 
-The signature is checked when the workflow is registered, when its trigger is armed, and every time it runs. Test runs inside the Workflow Editor are not checked.
+In an Active Directory domain, you can trust a certificate on many computers at once with a Group Policy preferences registry item. Each trusted certificate is stored in the registry under `HKLM\SOFTWARE\Microsoft\SystemCertificates\IDmelonWorkflowSigners\Certificates`, in a key named after the certificate's thumbprint, with the certificate itself in the key's `Blob` value.
 
-- `automationcli workflows add` and `chained set` refuse a workflow the policy does not accept, with the reason and, for unsigned or untrusted files, what to do about it. The **Register workflow** window shows the same reason in red.
-- A workflow refused when its trigger is armed, and a refused chained design, are logged in `C:\ProgramData\IDmelon\Workflow Automation\Logs\service_logs.log`.
-- A workflow refused at run time does not run. The reason is logged in `C:\ProgramData\IDmelon\Workflow Automation\Logs\runner_cli_logs.log`.
-- In a chained design, the weakest signature counts: with **Require**, every workflow in the design must be signed by a trusted certificate. A workflow changed after signing blocks the whole design.
-- A [desktop shortcut](#desktop-shortcuts) whose workflow is refused shows the reason in a message.
+1. On a computer where the certificate is already trusted, open PowerShell and list the thumbprints of the trusted certificates:
+
+   ```bash
+   Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\IDmelonWorkflowSigners\Certificates' | Select-Object PSChildName
+   ```
+
+2. Copy the certificate's `Blob` value to the clipboard as hex, replacing `THUMBPRINT` with the thumbprint from step 1:
+
+   ```bash
+   (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\IDmelonWorkflowSigners\Certificates\THUMBPRINT').Blob.ForEach({ $_.ToString('x2') }) -join '' | Set-Clipboard
+   ```
+
+3. In **Group Policy Management**, create a GPO and link it to the organizational unit (OU) that holds the target computers.
+4. Right-click the GPO, select **Edit**, and go to **Computer Configuration > Preferences > Windows Settings > Registry**.
+5. Right-click **Registry** and select **New > Registry Item**.
+6. Fill in the item:
+   - **Action**: Update
+   - **Hive**: HKEY_LOCAL_MACHINE
+   - **Key Path**: `SOFTWARE\Microsoft\SystemCertificates\IDmelonWorkflowSigners\Certificates\THUMBPRINT`
+   - **Value name**: `Blob`
+   - **Value type**: REG_BINARY
+   - **Value data**: paste the hex value from step 2.
+7. Click **OK** and close the editor.
+
+![Creating a registry item in a GPO](/images/vendor/workflow_automation/automation_app/gpo_new_registry_item.png)
+> **Figure:** Creating a registry item in the GPO.
+
+![Registry item properties](/images/vendor/workflow_automation/automation_app/gpo_registry_item_properties.png)
+> **Figure:** The registry item that trusts the certificate.
+
+The certificate is trusted on the target computers at the next Group Policy refresh. To apply it at once, run `gpupdate /force` on a computer. To check the result, run `automationcli signing status` there: the certificate is listed under **Trusted certificates**.
+
+![Checking the trusted certificates](/images/vendor/workflow_automation/automation_app/gpo_signing_status.png)
+> **Figure:** The certificate trusted on a target computer.
+
+<!-- -->
+
+> **Tip**: To try the GPO on one computer first, open its **Scope** tab, remove **Authenticated Users** under **Security Filtering**, and add the test computer instead. On the **Delegation** tab, make sure **Authenticated Users** keeps the **Read** permission.
+>
+> **Note**: The item is applied again at every Group Policy refresh, so a certificate removed on a computer is trusted again. To stop trusting the certificate, change the item's **Action** to **Delete**.
+>
+> **Note**: If workflows were refused on a computer before the certificate arrived, run `automationcli workflows refresh` there so the Workflow Runner checks them again.
+>
+> **Note**: The same GPO can also set the [signature policy](#trusting-certificates-and-choosing-the-signature-policy) with a registry item for the `Policy` value. Set the policy to **Require** only after the certificate is trusted on the computers.
 
 ### Signing commands
 

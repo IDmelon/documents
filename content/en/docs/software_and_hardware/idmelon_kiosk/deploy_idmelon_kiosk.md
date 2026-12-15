@@ -289,11 +289,110 @@ Save this JSON string as **extension_configs.json** in the following path:
 
 ## Step 4: Deploy Configuration
 
-There are two deployment methods available:
+The following deployment methods are available:
 
-- Automatically using script – copies the configs.xml file directly into each kiosk user profile via an MDM provider (e.g., Microsoft Intune).
-- Automatically using IDmelon Accesskey – applies the configuration in Base64 format through the Accesskey CLI.
+- [Using an MDM policy](#using-an-mdm-policy) – pushes the whole **configs.xml** to the app as an app setting policy (e.g., a Microsoft Intune custom profile).
+- [Using a managed config file](#using-a-managed-config-file) – places one **configs.xml** on each PC that applies to every user of the app.
+- [Automatically using script](#automatically-using-script) – copies the configs.xml file directly into each kiosk user profile via an MDM provider (e.g., Microsoft Intune).
+- [Automatically using IDmelon Accesskey](#automatically-using-idmelon-accesskey) – applies the configuration in Base64 format through the Accesskey CLI.
     > This method requires the IDmelon Accesskey to be installed on PCs.
+
+When more than one method is set up on a PC, the kiosk uses the first one it finds, in this order:
+
+1. MDM policy
+2. Managed config file
+3. IDmelon Accesskey
+4. The **configs.xml** already in the app's **LocalState** folder (edited by hand or copied by the script)
+
+The MDM policy and the managed config file **replace** the configs.xml in the **LocalState** folder every time the kiosk loads its settings, so any change made to that file by hand, by the script, or through the Accesskey is overwritten. To change a setting on these PCs, update the policy or the managed file.
+
+The kiosk loads its settings when the app starts and at the end of each session, so a new configuration takes effect on the next launch or end session.
+
+### Using an MDM policy
+
+The kiosk reads its configuration from an app setting policy named **KioskConfigs**, delivered through the [EnterpriseModernAppManagement CSP](https://learn.microsoft.com/en-us/windows/client-management/mdm/enterprisemodernappmanagement-csp). Since the app is installed from the Microsoft Store, use the **AppStore** node with the app's package family name:
+
+```shell
+./User/Vendor/MSFT/EnterpriseModernAppManagement/AppManagement/AppStore/Hellokey.45853B8ADE74A_kxcedb3gts26c/AppSettingPolicy/KioskConfigs
+```
+
+The value is the full content of your **configs.xml** as plain text (not Base64). The root element must be `<ConfigModel>`. For example:
+
+```xml
+<ConfigModel version="2">
+    <KioskURLs>
+        <URL auth_required="true">https://myapps.microsoft.com</URL>
+    </KioskURLs>
+    <SelfService>false</SelfService>
+    <MultiTabMode>true</MultiTabMode>
+    <ExtensionEnabled>true</ExtensionEnabled>
+    <RestartAppOnEndSession>true</RestartAppOnEndSession>
+    <ShowURLBar>false</ShowURLBar>
+    <ShowEndSessionButton>true</ShowEndSessionButton>
+    <ServerAddress env="prod" />
+</ConfigModel>
+```
+
+Copy your configs.xml from a PC where the kiosk is already configured (see [Step 3](#step-3-configure-the-kiosk-settings)) to get a complete file. A configuration from an older app version is migrated to the current format automatically.
+
+> If the value is not valid XML or its root element is not `<ConfigModel>`, the kiosk ignores the policy, writes the reason to the app log, and falls back to the next method in the list above.
+
+#### Create a custom configuration profile in Intune
+
+1. Go to **Devices > Windows > Configuration** and click **+ Create > New Policy**.
+2. Platform: Choose **Windows 10 and later**.
+3. Profile type: Select **Templates > Custom**, then click **Create**.
+    <!-- TODO: screenshot of the Create a profile pane with Windows 10 and later / Templates / Custom selected -->
+    ![Create a custom profile](/images/vendor/idmelon_kiosk/intune-kiosk-custom-profile.png)
+4. Basics:
+    - Name: Enter **IDmelon Kiosk Configs**.
+    - Description: Provide details to identify the profile (optional).
+    - Click **Next**.
+5. Configuration settings: Click **Add** and enter the following:
+    - Name: **KioskConfigs**
+    - OMA-URI: `./User/Vendor/MSFT/EnterpriseModernAppManagement/AppManagement/AppStore/Hellokey.45853B8ADE74A_kxcedb3gts26c/AppSettingPolicy/KioskConfigs`
+    - Data type: **String**
+    - Value: Paste the full content of your **configs.xml**.
+    - Click **Save**, then **Next**.
+    <!-- TODO: screenshot of the Add Row pane filled in with the OMA-URI, String data type and the configs.xml value -->
+    ![Add the KioskConfigs OMA-URI setting](/images/vendor/idmelon_kiosk/intune-kiosk-oma-uri-setting.png)
+6. Assignments: Under **Included groups**, click **Add groups** and select the groups that should receive the configuration.
+7. Review + Create: Click **Create**.
+
+> **AppSettingPolicy** is a user-scoped setting, so Windows applies it only to users who have an MDM session on the PC, i.e., users who sign in with a Microsoft Entra ID account. A kiosk that signs in automatically with a local account (such as **kioskUser0** from the [Kiosk Configuration Policy](#step-2-create-a-kiosk-configuration-policy)) doesn't receive it; use a [managed config file](#using-a-managed-config-file) on these PCs instead.
+
+To confirm the policy has reached the PCs, open the profile under **Devices > Windows > Configuration** and check its **Device and user check-in status**.
+<!-- TODO: screenshot of the Intune device configuration status for the IDmelon Kiosk Configs profile showing Succeeded -->
+![Profile deployment status](/images/vendor/idmelon_kiosk/intune-kiosk-custom-profile-status.png)
+
+### Using a managed config file
+
+The kiosk also reads a configs.xml from the following path, shared by every user of the PC:
+
+```shell
+C:\ProgramData\IDmelon\Kiosk\configs.xml
+```
+
+The file has the same format and rules as the [MDM policy](#using-an-mdm-policy) value. If both are set, the MDM policy wins and a warning is written to the app log.
+
+To deploy the file with Intune, convert your **configs.xml** into a Base64 string:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('configs.xml')) | Set-Clipboard
+```
+
+Replace the generated Base64 string in the following script and save it as a **.ps1** file:
+
+```powershell
+$configBase64 = 'PASTE_BASE64_HERE'
+$targetDir    = Join-Path $env:ProgramData 'IDmelon\Kiosk'
+
+New-Item -Path $targetDir -ItemType Directory -Force | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $targetDir 'configs.xml'), [Convert]::FromBase64String($configBase64))
+Write-Output "Deployed kiosk configs to $targetDir"
+```
+
+Then add it as a platform script running as System, as described in [Create a PowerShell script policy in Intune](#create-a-powershell-script-policy-in-intune).
 
 ### Automatically using script
 
